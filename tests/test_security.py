@@ -5,6 +5,7 @@ through to a workspace check, so a `{w, p}` token authorized any peer in `w`.
 The contract now is: authorize by the token's narrowest claim, never widen.
 """
 
+import datetime
 from contextlib import asynccontextmanager
 
 import jwt as pyjwt
@@ -14,6 +15,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from src.config import settings
 from src.exceptions import AuthenticationException, ValidationException
 from src.security import JWTParams, auth, create_jwt, verify_jwt
+from src.utils.formatting import format_datetime_utc
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +26,10 @@ def _enable_auth(monkeypatch: pytest.MonkeyPatch):  # pyright: ignore[reportUnus
 
 def _bearer(token: str) -> HTTPAuthorizationCredentials:
     return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+
+
+def _numeric_date(dt: datetime.datetime) -> int:
+    return int(dt.timestamp())
 
 
 class TestVerifyJWTShape:
@@ -47,6 +53,69 @@ class TestVerifyJWTShape:
         params = verify_jwt(token)
         assert params.w == "ws-a"
         assert params.p == "alice"
+
+
+class TestVerifyJWTExpiry:
+    def test_create_jwt_encodes_exp_as_numeric_date(self):
+        expires_at = datetime.datetime(2100, 1, 1, tzinfo=datetime.timezone.utc)
+        token = create_jwt(JWTParams(w="ws-a", exp=format_datetime_utc(expires_at)))
+
+        payload = pyjwt.decode(
+            token,
+            b"test-secret",
+            algorithms=["HS256"],
+            options={"verify_exp": False},
+        )
+
+        assert payload["exp"] == _numeric_date(expires_at)
+        assert isinstance(payload["exp"], int)
+
+    def test_accepts_valid_expiring_workspace_token(self):
+        expires_at = datetime.datetime(2100, 1, 1, tzinfo=datetime.timezone.utc)
+        token = pyjwt.encode(
+            {"w": "ws-a", "exp": _numeric_date(expires_at)},
+            b"test-secret",
+            algorithm="HS256",
+        )
+
+        params = verify_jwt(token)
+
+        assert params.w == "ws-a"
+        assert params.exp == format_datetime_utc(expires_at)
+        assert params.p is None
+        assert params.s is None
+
+    def test_expired_workspace_token_rejected(self):
+        expires_at = datetime.datetime(2000, 1, 1, tzinfo=datetime.timezone.utc)
+        token = pyjwt.encode(
+            {"w": "ws-a", "exp": _numeric_date(expires_at)},
+            b"test-secret",
+            algorithm="HS256",
+        )
+
+        with pytest.raises(AuthenticationException):
+            verify_jwt(token)
+
+    @pytest.mark.asyncio
+    async def test_expiring_workspace_token_denies_cross_workspace(self):
+        expires_at = datetime.datetime(2100, 1, 1, tzinfo=datetime.timezone.utc)
+        token = pyjwt.encode(
+            {"w": "ws-a", "exp": _numeric_date(expires_at)},
+            b"test-secret",
+            algorithm="HS256",
+        )
+
+        with pytest.raises(AuthenticationException):
+            await auth(credentials=_bearer(token), workspace_name="ws-b")
+
+    @pytest.mark.asyncio
+    async def test_legacy_non_expiring_workspace_token_still_valid(self):
+        creds = _bearer(create_jwt(JWTParams(w="ws-a")))
+
+        params = await auth(credentials=creds, workspace_name="ws-a")
+
+        assert params.w == "ws-a"
+        assert params.exp is None
 
 
 class TestAuthPeerScope:
