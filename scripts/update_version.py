@@ -335,6 +335,18 @@ TYPESCRIPT_VERSION=
             json.dump(data, f, indent=2)
             f.write("\n")  # Add trailing newline
 
+        # Update the VERSION constant the SDK sends in X-Honcho-Host
+        version_ts = os.path.join(self.base_path, "sdks/typescript/src/api-version.ts")
+        with open(version_ts) as f:
+            content = f.read()
+        content = re.sub(
+            r"export const VERSION = '[^']*'",
+            f"export const VERSION = '{new_version}'",
+            content,
+        )
+        with open(version_ts, "w") as f:
+            f.write(content)
+
         # Update SDK's own CHANGELOG.md
         self._update_sdk_changelog(
             new_version, changelog, "sdks/typescript/CHANGELOG.md"
@@ -458,6 +470,12 @@ TYPESCRIPT_VERSION=
         with open(file_path, "w") as f:
             f.write(new_content)
 
+    @staticmethod
+    def _docs_release_date() -> str:
+        """Release date shown on a docs changelog entry, e.g. "December 4, 2026"."""
+        now = datetime.now()
+        return f"{now:%B} {now.day}, {now.year}"
+
     def _update_docs_changelog(self, version: str, changelog: str, component: str):
         """Update the docs/changelog/introduction.mdx file."""
         file_path = os.path.join(self.base_path, "docs/changelog/introduction.mdx")
@@ -481,7 +499,7 @@ TYPESCRIPT_VERSION=
             )
 
             # Create the new update entry
-            new_entry = f"""        <Update label="v{version} (Current)">
+            new_entry = f"""        <Update label="v{version} (Current)" description="{self._docs_release_date()}">
 {indented_changelog}
         </Update>
 
@@ -527,7 +545,7 @@ TYPESCRIPT_VERSION=
         )
 
         # Create new update entry
-        new_entry = f"""        <Update label="v{version} (Current)">
+        new_entry = f"""        <Update label="v{version} (Current)" description="{self._docs_release_date()}">
 {indented_changelog}
         </Update>
 """

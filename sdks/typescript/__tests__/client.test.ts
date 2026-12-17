@@ -12,8 +12,9 @@
  * - GET /v3/workspaces/:workspaceId/queue/status (queue status)
  */
 
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Honcho } from '../src'
+import { testMetadata } from './helpers'
 import {
   createTestClient,
   generateId,
@@ -21,7 +22,6 @@ import {
   requireServer,
   TEST_CONFIG,
 } from './setup'
-import { testMetadata } from './helpers'
 
 describe('Honcho Client', () => {
   let client: Honcho
@@ -79,6 +79,23 @@ describe('Honcho Client', () => {
       expect(fetched).toEqual(config)
     })
 
+    test('setConfiguration replaces and clears persisted configuration', async () => {
+      for (const replacement of [{ summary: { enabled: false } }, {}]) {
+        const initial = {
+          reasoning: { enabled: false },
+          summary: { enabled: true },
+        }
+        await client.setConfiguration(initial)
+        expect(await client.getConfiguration()).toEqual(initial)
+
+        await client.setConfiguration(replacement)
+        expect(client.configuration).toEqual(replacement)
+        expect(await client.getConfiguration()).toEqual(replacement)
+        await client.refresh()
+        expect(client.configuration).toEqual(replacement)
+      }
+    })
+
     test('cached metadata is updated after setMetadata', async () => {
       const metadata = testMetadata({ cached: true })
       await client.setMetadata(metadata)
@@ -106,7 +123,9 @@ describe('Honcho Client', () => {
       // After refresh, cache is populated
       await freshClient.refresh()
       expect(freshClient.metadata).toEqual({ a: 1 })
-      expect(freshClient.configuration).toMatchObject({ reasoning: { enabled: true } })
+      expect(freshClient.configuration).toMatchObject({
+        reasoning: { enabled: true },
+      })
     })
   })
 
@@ -284,7 +303,9 @@ describe('Honcho Client', () => {
     })
 
     test('search with filters scopes results', async () => {
-      const session = await client.session('search-filtered-session', { metadata: {} })
+      const session = await client.session('search-filtered-session', {
+        metadata: {},
+      })
       const peer = await client.peer('search-filtered-peer')
 
       await session.addPeers([peer.id])
@@ -310,6 +331,22 @@ describe('Honcho Client', () => {
   })
 
   // ===========================================================================
+  // Experimental Features
+  // ===========================================================================
+
+  describe('GET /experimental', () => {
+    test('experimentalFeatures lists each feature and whether it is on', async () => {
+      const features = await client.experimentalFeatures()
+
+      // The test server turns auto workspaces on (scripts/run_ts_sdk_tests.py).
+      expect(features.map((f) => [f.name, f.enabled])).toEqual([
+        ['auto_workspaces', true],
+      ])
+      expect(typeof features[0].description).toBe('string')
+    })
+  })
+
+  // ===========================================================================
   // Queue Status
   // ===========================================================================
 
@@ -319,6 +356,7 @@ describe('Honcho Client', () => {
 
       expect(typeof status.totalWorkUnits).toBe('number')
       expect(typeof status.completedWorkUnits).toBe('number')
+      expect(typeof status.failedWorkUnits).toBe('number')
       expect(typeof status.inProgressWorkUnits).toBe('number')
       expect(typeof status.pendingWorkUnits).toBe('number')
     })

@@ -6,7 +6,14 @@ export { Honcho } from './client'
 export {
   Conclusion,
   type ConclusionCreateParams,
-  ConclusionScope,
+  /**
+   * @deprecated Renamed to `ConclusionsView`. "Scope" now means a named set of
+   * sessions (see `Scope`), which this class is not — it is a view over one
+   * observer/observed pair. Kept as an alias for one more minor version.
+   */
+  ConclusionsView as ConclusionScope,
+  ConclusionsView,
+  WorkspaceConclusions,
 } from './conclusions'
 // HTTP infrastructure
 export {
@@ -30,6 +37,11 @@ export {
 export { Message, type MessageInput } from './message'
 export { Page } from './pagination'
 export { Peer, PeerContext } from './peer'
+export {
+  Scope,
+  type ScopeBackfillState,
+  type ScopeStatus,
+} from './scope'
 export { Session } from './session'
 export {
   SessionContext,
@@ -40,9 +52,48 @@ export {
 
 // API types (snake_case, for advanced usage)
 export type {
+  ChatResponse,
   ConclusionLevel,
   ConclusionQueryParams,
   ConclusionResponse,
+  CursorPageResponse,
+  DreamConclusionRef,
+  DreamCreatedConclusion,
+  DreamPeerCardChange,
+  DreamRemovedConclusion,
+  DreamRun,
+  DreamRunDetail,
+  Evidence,
+  EvidenceMessageRef,
+  EvidenceObservation,
+  EvidenceToolCall,
+  ExperimentalFeature,
+  IngestAccount,
+  IngestDecision,
+  IngestDecisionAction,
+  IngestDeriveResult,
+  IngestEstimate,
+  IngestEstimatePace,
+  IngestEstimateSource,
+  IngestEstimateTotals,
+  IngestHoldResult,
+  IngestLinkResult,
+  IngestPerson,
+  IngestRecordResult,
+  IngestResult,
+  IngestSession,
+  IngestStatus,
+  IngestSuggestion,
+  IngestSuggestionAccepted,
+  IngestSuggestionAccount,
+  IngestSuggestionCounts,
+  IngestSuggestionKind,
+  IngestSuggestionSession,
+  IngestSuggestionStatus,
+  IngestSuggestionUndone,
+  IngestSyncSource,
+  IngestSyncState,
+  IngestUnlinkResult,
   MessageResponse,
   PageResponse,
   PeerContextResponse,
@@ -50,12 +101,21 @@ export type {
   QueueStatus,
   QueueStatusResponse,
   RepresentationOptions,
+  ScopeBackfillJob,
+  ScopeResponse,
+  ScopeStatusResponse,
   SessionContextResponse,
   SessionQueueStatus,
   SessionResponse,
   SessionSummariesResponse,
   SummaryResponse,
+  TotalKind,
+  WorkspaceChatResponse,
   WorkspaceResponse,
+  WriteReceipt,
+  WriteReceiptEntry,
+  WriteReceiptEntryResponse,
+  WriteReceiptResponse,
 } from './types/api'
 
 // Export validation types for advanced usage
@@ -66,6 +126,10 @@ export type {
   Filters,
   GetRepresentationParams,
   HonchoConfig,
+  IngestContainer,
+  IngestParticipant,
+  IngestRecord,
+  IngestRecordDelete,
   MessageAddition,
   PeerAddition,
   PeerConfig,

@@ -58,6 +58,13 @@ def test_embedding_traced_event_carries_correlation(
     assert ev.parent_span_id == "run-1"
     assert ev.span_id and ev.span_id != "run-1"
     assert ev.session_id == "sess-1"
+    assert ev.workspace_name == "ws"
+    assert ev.run_id == "run-1"
+    assert ev.duration_ms == 1.0
+    assert ev.outcome == "success"
+    assert ev.error_class is None
+    assert ev.attempt == ev.retry_attempts == 1
+    assert ev.is_final_attempt is True
     assert ev.call_purpose == "dialectic.prefetch"
     assert ev.parent_category == "dialectic"
     assert ev.provider == "openai" and ev.model == "text-embedding-3"
@@ -87,7 +94,8 @@ def test_no_trace_event_when_payloads_off(
 def test_sessionless_embedding_has_no_session(
     capture_emits: list[object], monkeypatch: pytest.MonkeyPatch
 ):
-    # A deriver/reconciler embedding (no session scope) traces with session None.
+    # An embedding outside a run and a session (the reconciler's, for one)
+    # traces with session None.
     monkeypatch.setattr(settings.TELEMETRY, "TRACE_PAYLOADS_ENABLED", True)
     with embedding_call_purpose(
         "deriver", workspace_name="ws", parent_category="deriver"

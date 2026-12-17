@@ -17,20 +17,24 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from logging import Logger
 from pathlib import Path
-from typing import Any, Generic, Literal, TypeVar, cast
+from typing import Any, Generic, TypeVar, cast
 
 from anthropic import AsyncAnthropic
 from honcho import Honcho
-from honcho.api_types import SessionConfiguration, SummaryConfiguration
+from honcho.api_types import (
+    MessageCreateParams,
+    SessionConfiguration,
+    SummaryConfiguration,
+)
+from honcho.session import Session
 from openai import AsyncOpenAI
 
+from src.config import REASONING_LEVELS, ReasoningLevel
 from src.telemetry.metrics_collector import MetricsCollector
 
-_logger = logging.getLogger(__name__)
+from .receipts import WriteLog
 
-# Valid reasoning levels for dialectic chat
-ReasoningLevel = Literal["minimal", "low", "medium", "high", "max"]
-REASONING_LEVELS: list[str] = ["minimal", "low", "medium", "high", "max"]
+_logger = logging.getLogger(__name__)
 
 # Type variable for result types
 ResultT = TypeVar("ResultT")
@@ -86,6 +90,13 @@ class ItemContext:
     session_id: str
     peers: dict[str, Any] = field(default_factory=dict)
     session: Any = None
+    writes: WriteLog = field(default_factory=WriteLog)
+
+    async def add_messages(
+        self, session: Session, messages: list[MessageCreateParams]
+    ) -> None:
+        """Write a batch of messages, keeping its receipt for the wait after ingestion."""
+        self.writes.record(session, await session.aio.add_messages(messages))
 
 
 def add_common_arguments(parser: argparse.ArgumentParser) -> None:
@@ -127,7 +138,7 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
         "--timeout",
         type=int,
         default=None,
-        help="Timeout for deriver queue to empty in seconds (default: 10 minutes)",
+        help="Timeout for the ingested messages' work, and for each dream wait, in seconds (default: 10 minutes)",
     )
 
     parser.add_argument(
@@ -412,7 +423,8 @@ class BaseRunner(ABC, Generic[ResultT]):
     Abstract base class for benchmark runners.
 
     Provides a template method pattern for executing benchmarks with common
-    infrastructure for Honcho client management, queue waiting, and dream triggering.
+    infrastructure for Honcho client management, waiting on ingested work, and
+    dream triggering.
 
     Subclasses must implement:
     - get_metrics_prefix(): Return the metrics prefix (e.g., "longmem")
@@ -560,7 +572,7 @@ class BaseRunner(ABC, Generic[ResultT]):
         # Two-level concurrency:
         # - inflight_sem limits how many items may be in the pipeline at once
         # - active_sem limits how many items may actively hit Honcho at once
-        # Items release active_sem while waiting on queue polling so other work
+        # Items release active_sem while waiting on background work so other work
         # can progress, but inflight_sem prevents an unlimited thundering herd.
         concurrency = self.config.max_concurrent or self.config.batch_size
         inflight_sem = asyncio.Semaphore(concurrency)
@@ -606,8 +618,8 @@ class BaseRunner(ABC, Generic[ResultT]):
         Execute a single benchmark item.
 
         Active work (setup, ingest, dream scheduling, query execution) acquires
-        ``active_sem`` when provided. Idle queue polling releases that slot so
-        other items can continue making forward progress.
+        ``active_sem`` when provided. Waiting on background work releases that
+        slot so other items can continue making forward progress.
 
         Args:
             item: The item to process
@@ -650,13 +662,8 @@ class BaseRunner(ABC, Generic[ResultT]):
                 if active_sem:
                     active_sem.release()
 
-            # Wait for deriver queue
-            print(f"[{workspace_id}] Waiting for deriver queue to empty...")
-            queue_empty = await self._wait_for_queue_empty(ctx.honcho_client)
-            if not queue_empty:
-                raise TimeoutError(
-                    f"Deriver queue timeout after {self.config.timeout_seconds}s"
-                )
+            print(f"[{workspace_id}] Waiting for the ingested messages' work...")
+            await self._wait_for_ingest(ctx)
 
             # Trigger dreams
             dream_observers = self.get_dream_observers(item)
@@ -668,7 +675,7 @@ class BaseRunner(ABC, Generic[ResultT]):
                 )
 
             print(
-                f"[{workspace_id}] Deriver queue empty. Triggering dreams for "
+                f"[{workspace_id}] Messages processed. Triggering dreams for "
                 + f"{len(dream_observers)} observer(s) across "
                 + f"{len(dream_session_ids)} session(s)..."
             )
@@ -815,6 +822,25 @@ class BaseRunner(ABC, Generic[ResultT]):
     def _get_session_configuration(self) -> SessionConfiguration:
         """Get default session configuration with summaries disabled."""
         return SessionConfiguration(summary=SummaryConfiguration(enabled=False))
+
+    async def _wait_for_ingest(self, ctx: ItemContext) -> None:
+        """Wait for the background work of the item's ingested messages.
+
+        Each write made through ``ctx.add_messages`` is waited on through its
+        receipt. The queue draining is the wait only for writes that have no
+        receipt: ones a server without receipts returned, or ones made some
+        other way.
+
+        Raises:
+            WriteFailedError: Part of a write's work failed
+            TimeoutError: The work didn't end within the configured timeout
+        """
+        if not await ctx.writes.wait(self.config.timeout_seconds):
+            return
+        if not await self._wait_for_queue_empty(ctx.honcho_client):
+            raise TimeoutError(
+                f"Deriver queue timeout after {self.config.timeout_seconds}s"
+            )
 
     async def _wait_for_queue_empty(
         self, honcho_client: Honcho, session_id: str | None = None
