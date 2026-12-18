@@ -160,6 +160,8 @@ optional; without it, pass `workspace_id` on each tool call.
 
 ## Development
 
+The lockfile overrides `zod` and `@hono/node-server` to patched versions; revisit these overrides when the upstream dependencies update their pins.
+
 ### Setup
 
 ```bash

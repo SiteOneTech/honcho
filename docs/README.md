@@ -18,7 +18,7 @@ cd honcho/docs/
 
 The docs folder contains the markdown files that make up the documentation. The majority of the files are in the pages directory. Some notable files in this folder include:
 
-3. Verify that you have Node.js and npm installed in your system. You can check by running:
+3. Verify that you have Node.js 22.20.0 or later and npm installed in your system. You can check by running:
 
 ```
 node --version

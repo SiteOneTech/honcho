@@ -11,6 +11,7 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import * as dotenv from 'dotenv'
 import OpenAI from 'openai'
 import * as readline from 'readline/promises'
+import { toChatMessages } from './messages'
 
 dotenv.config()
 
@@ -41,7 +42,9 @@ async function chatbot(state: State) {
 
   // Get context in OpenAI format with token limit
   // tokens: 2000 limits the context to 2000 tokens to manage costs and fit within model limits
-  const messages = (await session.context({ tokens: 2000 })).toOpenAI(assistant)
+  const messages = toChatMessages(
+    (await session.context({ tokens: 2000 })).toOpenAI(assistant)
+  )
 
   // Generate response
   const response = await llm.chat.completions.create({

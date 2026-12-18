@@ -218,6 +218,8 @@ bun run test
 
 `bun run build` compiles the sidebar's JSX with `@opentui/solid`'s Bun plugin. `solid-js` and `@opentui/*` stay external: Kilo rewrites those imports to its own copies when it loads the plugin, so the sidebar shares Kilo's Solid runtime.
 
+The development lockfile overrides vulnerable transitive versions of `cross-spawn`, `effect`, `toml`, and `zod`. These overrides do not update dependencies supplied by the Kilo host; revisit them when the upstream packages update their pins.
+
 To load a local build in Kilo, build it and point the `plugin` array at the server entry by file path. The exported plugin id makes a file-path entry valid:
 
 ```jsonc

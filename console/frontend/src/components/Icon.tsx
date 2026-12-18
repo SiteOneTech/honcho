@@ -6,6 +6,8 @@
  * so icons inherit semantic token colors from their context.
  */
 
+import type { ReactElement } from 'react';
+
 export type IconName =
   | 'overview'
   | 'agents'
@@ -32,7 +34,7 @@ interface IconProps {
   className?: string;
 }
 
-const PATHS: Record<IconName, JSX.Element> = {
+const PATHS: Record<IconName, ReactElement> = {
   overview: (
     <>
       <rect x="3" y="3" width="7" height="9" rx="1.5" />

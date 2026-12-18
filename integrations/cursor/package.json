@@ -9,11 +9,14 @@
     "test": "bun run build && bun test"
   },
   "dependencies": {
-    "@honcho-ai/harness-plugin-core": "^0.1.1",
-    "@honcho-ai/sdk": "^2.6.0"
+    "@honcho-ai/harness-plugin-core": "0.1.1",
+    "@honcho-ai/sdk": "^2.11.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.0",
-    "typescript": "^5.6.0"
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.1.2"
+  },
+  "overrides": {
+    "zod": "4.6.7"
   }
 }

@@ -11,9 +11,9 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@mintlify/scraping": "^4.0.467"
+    "@mintlify/scraping": "^4.0.1370"
   },
   "devDependencies": {
-    "mint": "^4.2.204"
+    "mint": "^4.3.191"
   }
 }
